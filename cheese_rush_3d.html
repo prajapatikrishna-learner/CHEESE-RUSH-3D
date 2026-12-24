@@ -1,0 +1,2331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cheese Rush 3D</title>
+  <meta name="description" content="Collect every cheese checkpoint, claim the Big Cheese, and dash to the Home portal across 100 handcrafted 3D garden mazes while dodging cat ambushes." />
+  <meta property="og:title" content="Cheese Rush 3D" />
+  <meta property="og:description" content="A 3D garden maze chase game by Krishna — 100 levels, 3 atmospheres, straight-line cat ambushes, and portal escapes." />
+  <meta property="og:image" content="cheese_rush_3d.jpg" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%A7%80%3C/text%3E%3C/svg%3E" />
+  <link rel="preload" as="image" href="cheese_rush_3d.jpg" />
+  <style>
+    :root {
+      --panel: rgba(20, 26, 32, 0.78);
+      --panel-strong: rgba(24, 30, 38, 0.94);
+      --border: rgba(255, 255, 255, 0.18);
+      --accent: #f4b942;
+      --accent-bright: #ffd166;
+      --danger: #e74c3c;
+      --safe: #2ecc71;
+      --home: #38bdf8;
+      --text: #f7f8fa;
+      --muted: #c2cbd6;
+      --shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #bfe0ec; color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* Offline / WebGL Fallback Banner */
+    #error-banner {
+      position: fixed; inset: 0; z-index: 60; display: none;
+      align-items: center; justify-content: center; padding: 20px;
+      background: #14191f; color: var(--text); text-align: center;
+    }
+    #error-banner.show { display: flex; }
+    #error-banner .err-card {
+      max-width: 420px; background: #1e242d; border: 1px solid var(--border);
+      border-radius: 16px; padding: 24px 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    #error-banner h2 { margin: 0 0 10px; color: var(--accent); }
+    #error-banner p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+    /* Top HUD */
+    #hud {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10; gap: 10px;
+    }
+    .hud-group {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+      pointer-events: auto;
+    }
+    .pill {
+      background: var(--panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 11px;
+      padding: 6px 12px; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; gap: 6px;
+      box-shadow: var(--shadow); letter-spacing: 0.2px;
+    }
+    .pill .label { color: var(--muted); font-weight: 600; font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; }
+    .pill span.val { color: var(--accent-bright); font-variant-numeric: tabular-nums; }
+    .pill span.val.home { color: var(--home); }
+    .pill span.val.safe { color: var(--safe); }
+    button, select {
+      background: var(--panel); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 11px; font-size: 13px; font-weight: 700;
+      cursor: pointer; backdrop-filter: blur(10px);
+      box-shadow: var(--shadow);
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover, select:hover { background: rgba(42, 50, 60, 0.92); border-color: rgba(255,255,255,0.3); }
+    button:active { transform: scale(0.96); }
+    select option { background: #1c222a; color: #fff; }
+    button.icon-btn { min-width: 34px; padding: 6px 9px; }
+
+    /* Alert Toast */
+    #toast {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%) translateY(-6px) scale(0.92);
+      background: rgba(231, 76, 60, 0.94); color: #fff;
+      padding: 8px 20px; border-radius: 999px; font-weight: 800;
+      font-size: 13.5px; letter-spacing: 0.45px; opacity: 0;
+      pointer-events: none; z-index: 15; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.22);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      box-shadow: 0 8px 24px rgba(231, 76, 60, 0.38);
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+    #toast.safe { background: rgba(46, 204, 113, 0.94); color: #062112; box-shadow: 0 8px 24px rgba(46, 204, 113, 0.34); }
+    #toast.gold { background: rgba(244, 185, 66, 0.96); color: #241704; box-shadow: 0 8px 24px rgba(244, 185, 66, 0.38); }
+    #toast.home { background: rgba(56, 189, 248, 0.96); color: #052030; box-shadow: 0 8px 24px rgba(56, 189, 248, 0.38); }
+
+    /* Danger Vignette Flash */
+    #flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 12;
+      background: radial-gradient(circle, transparent 42%, rgba(231, 76, 60, 0.48) 100%);
+      opacity: 0; transition: opacity 0.15s ease;
+    }
+    #flash.active { opacity: 1; }
+
+    /* Minimap & Full-Screen Backdrop */
+    #map-backdrop {
+      position: fixed; inset: 0; z-index: 24;
+      background: rgba(10, 14, 18, 0.72); backdrop-filter: blur(6px);
+      display: none;
+    }
+    #map-backdrop.open { display: block; }
+    #minimap-wrap {
+      position: fixed; bottom: 14px; left: 14px; z-index: 25;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 13px; padding: 8px; backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+      cursor: pointer; transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+    #minimap-wrap:hover { transform: scale(1.03); }
+    #minimap-wrap.expanded {
+      bottom: auto; left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 14px; border-radius: 18px;
+      background: var(--panel-strong);
+      box-shadow: 0 26px 64px rgba(0,0,0,0.58);
+    }
+    #minimap-wrap.expanded:hover { transform: translate(-50%, -50%); }
+    #minimap { display: block; border-radius: 7px; background: #4f8c2d; }
+    #minimap-label {
+      font-size: 10px; color: var(--muted); text-transform: uppercase;
+      letter-spacing: 0.75px; text-align: center; margin-top: 6px; font-weight: 700;
+    }
+    #minimap-legend {
+      display: none; justify-content: center; flex-wrap: wrap; gap: 10px 14px;
+      margin-top: 10px; font-size: 11px; font-weight: 600; color: var(--muted);
+    }
+    #minimap-wrap.expanded #minimap-legend { display: flex; }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .swatch.sq { border-radius: 2px; }
+
+    /* Mobile D-Pad */
+    #dpad {
+      position: fixed; bottom: 16px; right: 16px; z-index: 10;
+      display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px);
+      gap: 5px; opacity: 0.88;
+    }
+    #dpad button {
+      padding: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 18px; border-radius: 12px; background: var(--panel);
+      touch-action: manipulation;
+    }
+    #dpad button.pressed { background: rgba(244, 185, 66, 0.9); color: #1b1508; transform: scale(0.93); }
+    #dpad .empty { pointer-events: none; background: transparent; border: none; box-shadow: none; }
+
+    /* Creator Credit Badge */
+    #creator-badge {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 11; display: flex; align-items: center; gap: 6px;
+      background: var(--panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 13px; font-size: 11px; font-weight: 700;
+      color: var(--muted); letter-spacing: 0.35px;
+      box-shadow: var(--shadow); pointer-events: none;
+    }
+    #creator-badge .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--accent); display: inline-block;
+      box-shadow: 0 0 8px rgba(244, 185, 66, 0.8);
+    }
+
+    /* Modals & Title Overlay */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 30;
+      background: rgba(10, 14, 18, 0.68); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+
+    /* Title Card with Cover Art */
+    .title-card {
+      display: grid; grid-template-columns: minmax(200px, 285px) minmax(260px, 340px);
+      background: linear-gradient(155deg, rgba(28, 36, 44, 0.96), rgba(18, 24, 30, 0.97));
+      border: 1px solid rgba(255, 224, 130, 0.28);
+      border-radius: 22px; overflow: hidden;
+      max-width: 640px; width: 100%;
+      box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55);
+    }
+    .title-card.no-cover { grid-template-columns: 1fr; max-width: 400px; }
+    .cover-wrap {
+      position: relative; background: #1e3321; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .title-card.no-cover .cover-wrap { display: none; }
+    .cover-wrap img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+      aspect-ratio: 3 / 4;
+    }
+    .title-body {
+      padding: 26px 26px 24px; display: flex; flex-direction: column;
+      justify-content: center; gap: 14px; text-align: left;
+    }
+    .title-card.no-cover .title-body { text-align: center; align-items: center; }
+    .title-badges {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    }
+    .title-card.no-cover .title-badges { justify-content: center; }
+    .title-badge {
+      display: inline-flex; align-items: center; gap: 6px; width: fit-content;
+      background: rgba(244, 185, 66, 0.14); color: var(--accent-bright);
+      border: 1px solid rgba(244, 185, 66, 0.35);
+      border-radius: 999px; padding: 4px 10px;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
+    }
+    .title-badge.launch {
+      background: rgba(56, 189, 248, 0.14); color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.35);
+      text-transform: none; letter-spacing: 0.35px;
+    }
+    .title-body h1 {
+      margin: 0; font-size: 30px; line-height: 1.08;
+      background: linear-gradient(180deg, #ffe382, #f4a825);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(0 2px 10px rgba(244, 185, 66, 0.25));
+    }
+    .title-body p {
+      margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5;
+    }
+    .title-stats {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+    }
+    .stat-box {
+      background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px; padding: 8px 10px;
+    }
+    .stat-box .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700; }
+    .stat-box .v { font-size: 16px; font-weight: 800; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .controls-grid {
+      display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--muted);
+    }
+    .kbd-chip {
+      background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px; padding: 3px 7px; font-weight: 600;
+    }
+    .kbd-chip strong { color: var(--text); }
+
+    /* Win Modal */
+    .modal {
+      background: linear-gradient(155deg, rgba(28, 36, 44, 0.96), rgba(18, 24, 30, 0.97));
+      border: 1px solid var(--border); border-radius: 20px;
+      padding: 28px 30px; max-width: 400px; width: 100%; text-align: center;
+      box-shadow: 0 22px 54px rgba(0,0,0,0.52);
+    }
+    .modal h2 { margin: 0 0 8px; font-size: 26px; color: var(--accent-bright); }
+    .modal p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .win-stats {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      margin-bottom: 20px;
+    }
+    .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .title-body .btn-row { justify-content: flex-start; }
+    .title-card.no-cover .title-body .btn-row { justify-content: center; }
+    .btn-primary {
+      background: linear-gradient(180deg, #ffd166, #f4a825);
+      color: #1f1403; border-color: rgba(255, 232, 163, 0.65);
+      padding: 11px 22px; font-size: 15px; font-weight: 800;
+      box-shadow: 0 8px 20px rgba(244, 185, 66, 0.3);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(180deg, #ffe08a, #f9b83d);
+      border-color: rgba(255, 240, 190, 0.9);
+    }
+    .btn-secondary { padding: 11px 16px; font-size: 14px; }
+
+    @media (max-width: 680px) {
+      .title-card {
+        grid-template-columns: 1fr; max-width: 360px; max-height: 92vh; overflow-y: auto;
+      }
+      .cover-wrap { border-right: none; border-bottom: 1px solid rgba(255,255,255,0.1); max-height: 240px; }
+      .cover-wrap img { aspect-ratio: auto; height: 240px; width: 100%; object-fit: cover; object-position: center 22%; }
+      .title-body { padding: 18px 20px 20px; gap: 11px; text-align: center; align-items: center; }
+      .title-badges { justify-content: center; }
+      .title-body .btn-row { justify-content: center; width: 100%; }
+      .title-body .btn-primary { width: 100%; }
+      .title-stats { width: 100%; }
+      .controls-grid { justify-content: center; }
+      .pill { padding: 5px 9px; font-size: 12px; }
+      #dpad { grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(3, 42px); }
+      #creator-badge { bottom: 8px; font-size: 10px; padding: 4px 10px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="flash"></div>
+  <div id="toast" role="status" aria-live="polite">CAT INCOMING!</div>
+  <div id="map-backdrop"></div>
+
+  <div id="error-banner" role="alert">
+    <div class="err-card">
+      <h2>3D Engine Unavailable</h2>
+      <p id="error-msg">Cheese Rush 3D needs Three.js from the CDN to render. Please check your internet connection and reload the page.</p>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div class="hud-group">
+      <div class="pill">LVL <span class="val" id="hud-lvl">1</span>/100</div>
+      <div class="pill" id="hud-goal-pill">CHEESE <span class="val" id="hud-cheese">0</span>/<span id="hud-cheese-total">0</span></div>
+      <div class="pill"><span class="label">Time</span> <span class="val" id="hud-time">00:00</span></div>
+      <div class="pill" id="hud-zone">Morning</div>
+    </div>
+    <div class="hud-group">
+      <select id="lvl-select" aria-label="Select Level"></select>
+      <button id="btn-cam" title="Cycle Camera (C)">CAM: TAIL</button>
+      <button id="btn-mute" class="icon-btn" title="Mute Audio">🔊</button>
+      <button id="btn-reset" class="icon-btn" title="Restart Level (R)">↻</button>
+      <button id="btn-menu" class="icon-btn" title="Cover / Menu">⌂</button>
+    </div>
+  </div>
+
+  <div id="minimap-wrap" title="Click to expand full screen (M)">
+    <canvas id="minimap" width="136" height="136"></canvas>
+    <div id="minimap-label">Full Map • Tap to Expand</div>
+    <div id="minimap-legend">
+      <span class="legend-item"><span class="swatch" style="background:#ef4444"></span> You</span>
+      <span class="legend-item"><span class="swatch" style="background:#ffca28"></span> Cheese</span>
+      <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span> Big Cheese</span>
+      <span class="legend-item"><span class="swatch sq" style="background:#0ea5e9"></span> Home</span>
+      <span class="legend-item"><span class="swatch" style="background:#fb7185"></span> Cat</span>
+    </div>
+  </div>
+
+  <div id="dpad" aria-label="Touch Controls">
+    <div class="empty"></div>
+    <button data-dir="up" aria-label="Move Up">▲</button>
+    <div class="empty"></div>
+    <button data-dir="left" aria-label="Move Left">◄</button>
+    <div class="empty"></div>
+    <button data-dir="right" aria-label="Move Right">►</button>
+    <div class="empty"></div>
+    <button data-dir="down" aria-label="Move Down">▼</button>
+    <div class="empty"></div>
+  </div>
+
+  <div id="creator-badge" aria-label="Created by Krishna">
+    <span class="dot"></span> Made by Krishna
+  </div>
+
+  <!-- Title / Start Overlay with Cover Art -->
+  <div class="modal-bg open" id="title-modal">
+    <div class="title-card" id="title-card">
+      <div class="cover-wrap">
+        <img id="cover-img" src="cheese_rush_3d.jpg" alt="Cheese Rush 3D cover art showing a mouse chasing cheese in a garden maze while dodging an orange cat" />
+      </div>
+      <div class="title-body">
+        <div class="title-badges">
+          <div class="title-badge">🧀 100 Garden Mazes</div>
+          <div class="title-badge launch">v1.0 • First Launch</div>
+        </div>
+        <h1>Cheese Rush 3D</h1>
+        <p>Collect every small cheese checkpoint, claim the <strong>Big Cheese</strong>, and dash to the <strong>Home Portal</strong> while dodging straight-line cat ambushes!</p>
+        <div class="title-stats">
+          <div class="stat-box">
+            <div class="k">Current Level</div>
+            <div class="v" id="title-cur-lvl">Level 1</div>
+          </div>
+          <div class="stat-box">
+            <div class="k">Cleared</div>
+            <div class="v" id="title-cleared">0 / 100</div>
+          </div>
+        </div>
+        <div class="controls-grid">
+          <span class="kbd-chip"><strong>WASD / Arrows</strong> Move</span>
+          <span class="kbd-chip"><strong>C</strong> Camera</span>
+          <span class="kbd-chip"><strong>M</strong> Map</span>
+          <span class="kbd-chip"><strong>R</strong> Restart</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" id="btn-start">▶ Play Game</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Win Modal -->
+  <div class="modal-bg" id="win-modal">
+    <div class="modal">
+      <h2>🏠 Made It Home!</h2>
+      <p id="win-text">You collected all small cheese, the Big Cheese, and reached home safely.</p>
+      <div class="win-stats">
+        <div class="stat-box">
+          <div class="k">Time</div>
+          <div class="v" id="win-time">00:00</div>
+        </div>
+        <div class="stat-box">
+          <div class="k">Best</div>
+          <div class="v" id="win-best">00:00</div>
+        </div>
+        <div class="stat-box">
+          <div class="k">Steps</div>
+          <div class="v" id="win-steps">0</div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn-secondary" id="btn-replay">↻ Replay</button>
+        <button class="btn-primary" id="btn-next">Next Level →</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+  (() => {
+    'use strict';
+
+    // ---------- OFFLINE / THREE.JS GUARD ----------
+    if (typeof window.THREE === 'undefined') {
+      document.getElementById('error-banner').classList.add('show');
+      return;
+    }
+
+    const coverImg = document.getElementById('cover-img');
+    coverImg.addEventListener('error', () => {
+      document.getElementById('title-card').classList.add('no-cover');
+    });
+
+    // ---------- CONSTANTS ----------
+    const SAVE_KEY = 'cheese_rush_3d_save_v1';
+    const TILE = 1.6;
+    const MAX_LEVEL = 100;
+    const MOUSE_SCALE = 0.72;
+    const CAT_SCALE = 0.84;
+    const CAM_MODES = ['tail', 'tilted', 'top'];
+    const CAM_LABELS = { tail: 'CAM: TAIL', tilted: 'CAM: TILTED', top: 'CAM: TOP' };
+    const CARDINAL_DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    const STEP_REPEAT_MS = 148;
+
+    // ---------- STORAGE ----------
+    function loadSave() {
+      const defaults = {
+        currentLevel: 1,
+        maxUnlocked: 1,
+        camModeIndex: 0,
+        muted: false,
+        completed: {}
+      };
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return defaults;
+        const parsed = JSON.parse(raw);
+        return {
+          currentLevel: Math.min(MAX_LEVEL, Math.max(1, parseInt(parsed.currentLevel, 10) || 1)),
+          maxUnlocked: Math.min(MAX_LEVEL, Math.max(1, parseInt(parsed.maxUnlocked, 10) || 1)),
+          camModeIndex: Math.min(CAM_MODES.length - 1, Math.max(0, parseInt(parsed.camModeIndex, 10) || 0)),
+          muted: Boolean(parsed.muted),
+          completed: (parsed.completed && typeof parsed.completed === 'object') ? parsed.completed : {}
+        };
+      } catch {
+        return defaults;
+      }
+    }
+
+    const saveState = loadSave();
+    function writeSave() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          currentLevel: level,
+          maxUnlocked: Math.max(level, saveState.maxUnlocked),
+          camModeIndex,
+          muted,
+          completed: saveState.completed
+        }));
+      } catch {}
+    }
+
+    // ---------- SEEDED PRNG (DETERMINISTIC PER LEVEL) ----------
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function shuffleWith(arr, rng) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      }
+      return arr;
+    }
+
+    // ---------- AUDIO ----------
+    let audioCtx = null;
+    let muted = saveState.muted;
+
+    function unlockAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, dur, type = 'sine', vol = 0.08, slideTo = null) {
+      if (muted || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + dur);
+    }
+
+    const sfx = {
+      step: () => playTone(260, 0.05, 'triangle', 0.032, 345),
+      bump: () => playTone(122, 0.08, 'sawtooth', 0.045, 78),
+      cheese: () => {
+        playTone(587, 0.1, 'triangle', 0.08, 784);
+        setTimeout(() => playTone(880, 0.16, 'sine', 0.08), 78);
+      },
+      bigCheese: () => [523, 659, 784, 988].forEach((f, i) => setTimeout(() => playTone(f, 0.2, 'triangle', 0.085), i * 72)),
+      alert: () => {
+        playTone(620, 0.12, 'sawtooth', 0.068, 290);
+        setTimeout(() => playTone(740, 0.14, 'sawtooth', 0.068, 250), 108);
+      },
+      bonk: () => {
+        playTone(160, 0.18, 'square', 0.08, 65);
+        setTimeout(() => playTone(520, 0.11, 'sine', 0.055, 680), 86);
+      },
+      caught: () => playTone(320, 0.34, 'sawtooth', 0.1, 68),
+      win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 0.24, 'triangle', 0.09), i * 85)),
+      decoy: () => playTone(440, 0.11, 'sawtooth', 0.085, 165)
+    };
+
+    // ---------- PROCEDURAL TEXTURES ----------
+    function makeGrassTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const rng = mulberry32(4242);
+      ctx.fillStyle = '#6db33f'; ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#63a837';
+      ctx.fillRect(0, 0, 128, 128); ctx.fillRect(128, 128, 128, 128);
+      for (let i = 0; i < 2200; i++) {
+        const x = rng() * 256;
+        const y = rng() * 256;
+        const pick = rng();
+        ctx.fillStyle = pick < 0.38
+          ? 'rgba(146, 206, 88, 0.5)'
+          : pick < 0.78
+            ? 'rgba(68, 124, 38, 0.42)'
+            : 'rgba(182, 226, 118, 0.36)';
+        ctx.fillRect(x, y, 2, 5);
+      }
+      // Subtle clover specks
+      for (let i = 0; i < 28; i++) {
+        ctx.fillStyle = 'rgba(218, 240, 168, 0.32)';
+        ctx.beginPath(); ctx.arc(rng() * 256, rng() * 256, 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(42, 78, 24, 0.22)'; ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, 254, 254);
+      ctx.beginPath(); ctx.moveTo(128, 0); ctx.lineTo(128, 256); ctx.moveTo(0, 128); ctx.lineTo(256, 128); ctx.stroke();
+      const map = new THREE.CanvasTexture(c);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      return map;
+    }
+
+    function makeStoneWallTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      const rng = mulberry32(9001);
+      ctx.fillStyle = '#3b4249'; ctx.fillRect(0, 0, 256, 128);
+      const shades = ['#6f7882', '#616a73', '#7e8790', '#545d66', '#879099'];
+      const rowH = 32;
+      for (let r = 0; r < 4; r++) {
+        const offset = (r % 2) * 32;
+        for (let x = -32; x < 288; x += 64) {
+          ctx.fillStyle = shades[Math.floor(rng() * shades.length)];
+          ctx.fillRect(x + offset + 3, r * rowH + 3, 58, rowH - 6);
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.fillRect(x + offset + 3, r * rowH + 3, 58, 4);
+          ctx.fillStyle = 'rgba(0,0,0,0.22)';
+          ctx.fillRect(x + offset + 3, r * rowH + rowH - 6, 58, 3);
+        }
+      }
+      const map = new THREE.CanvasTexture(c);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(1.5, 1.5);
+      return map;
+    }
+
+    function makeSkyTexture(topHex, midHex, botHex, hasStars = false) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, topHex);
+      grad.addColorStop(0.55, midHex);
+      grad.addColorStop(1, botHex);
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 512);
+      if (hasStars) {
+        const rng = mulberry32(777);
+        for (let i = 0; i < 120; i++) {
+          const sx = rng() * 512;
+          const sy = rng() * 320;
+          const sr = 0.6 + rng() * 1.5;
+          ctx.fillStyle = `rgba(255, 248, 220, ${0.35 + rng() * 0.6})`;
+          ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeChevronStripeTexture() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(231, 76, 60, 0.25)';
+      ctx.fillRect(0, 0, 128, 64);
+      ctx.strokeStyle = 'rgba(255, 220, 190, 0.85)';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let x = -32; x < 160; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 12);
+        ctx.lineTo(x + 26, 32);
+        ctx.lineTo(x, 52);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      return tex;
+    }
+
+    function makeAlertSpriteTexture() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e74c3c';
+      ctx.beginPath(); ctx.arc(64, 64, 52, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 8; ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 80px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('!', 64, 68);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeWallBlockGeo(w, h, d, r = 0.14) {
+      const shape = new THREE.Shape();
+      const hw = w / 2, hd = d / 2;
+      const cr = Math.min(r, hw * 0.85, hd * 0.85);
+      shape.moveTo(-hw + cr, -hd);
+      shape.lineTo(hw - cr, -hd);
+      shape.quadraticCurveTo(hw, -hd, hw, -hd + cr);
+      shape.lineTo(hw, hd - cr);
+      shape.quadraticCurveTo(hw, hd, hw - cr, hd);
+      shape.lineTo(-hw + cr, hd);
+      shape.quadraticCurveTo(-hw, hd, -hw, hd - cr);
+      shape.lineTo(-hw, -hd + cr);
+      shape.quadraticCurveTo(-hw, -hd, -hw + cr, -hd);
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: h, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.04, bevelSegments: 3
+      });
+      geo.rotateX(-Math.PI / 2);
+      return geo;
+    }
+
+    // ---------- THREE.JS SCENE ----------
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 220);
+
+    const hemiLight = new THREE.HemisphereLight(0xfffbe8, 0x4f6d3a, 0.96);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xfff3d4, 0.88);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 95;
+    dirLight.shadow.bias = -0.0007;
+    scene.add(dirLight);
+    scene.add(dirLight.target);
+
+    const mazeGroup = new THREE.Group();
+    const fxGroup = new THREE.Group();
+    scene.add(mazeGroup);
+    scene.add(fxGroup);
+
+    // Scratch vectors to avoid per-frame GC allocations
+    const _vTarget = new THREE.Vector3();
+    const _vDesired = new THREE.Vector3();
+    const _vLook = new THREE.Vector3();
+    const _vDummy = new THREE.Object3D();
+
+    // ---------- SHARED CACHED ASSETS & MATERIALS ----------
+    const grassMap = makeGrassTexture();
+    const stoneMap = makeStoneWallTexture();
+    const chevronTex = makeChevronStripeTexture();
+    const alertSpriteTex = makeAlertSpriteTexture();
+    const skyTextures = {
+      morning: makeSkyTexture('#63b4e8', '#b8e4f5', '#dcefd1', false),
+      twilight: makeSkyTexture('#1a2442', '#35496f', '#c98874', true),
+      midnight: makeSkyTexture('#070b14', '#111a2e', '#1e2c44', true)
+    };
+
+    const MATS = {
+      wall: new THREE.MeshStandardMaterial({ map: stoneMap, color: 0xbac3cb, roughness: 0.84, metalness: 0.04 }),
+      floor: new THREE.MeshStandardMaterial({ map: grassMap, color: 0xe6f2d8, roughness: 0.9, metalness: 0.01 }),
+      hedge: new THREE.MeshStandardMaterial({ color: 0x2f6d21, roughness: 0.92, metalness: 0.01 }),
+      treeTrunk: new THREE.MeshStandardMaterial({ color: 0x5c3b20, roughness: 0.92 }),
+      treeCrown: new THREE.MeshStandardMaterial({ color: 0x317425, roughness: 0.88 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x41484f, roughness: 0.78, metalness: 0.06 }),
+      cap: new THREE.MeshStandardMaterial({ color: 0x734420, roughness: 0.56, metalness: 0.06 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xdba53b, roughness: 0.28, metalness: 0.84 }),
+      lanternFrame: new THREE.MeshStandardMaterial({ color: 0x262b30, roughness: 0.52, metalness: 0.58 }),
+      lanternGlass: new THREE.MeshStandardMaterial({
+        color: 0xffdf8e, emissive: 0xffa726, emissiveIntensity: 1.15, roughness: 0.18
+      }),
+      cheeseReal: new THREE.MeshStandardMaterial({
+        color: 0xffc107, emissive: 0xb36b00, emissiveIntensity: 0.36, roughness: 0.28
+      }),
+      cheeseDecoy: new THREE.MeshStandardMaterial({
+        color: 0xff6e2a, emissive: 0xb32617, emissiveIntensity: 0.48, roughness: 0.32
+      }),
+      cheeseHoleReal: new THREE.MeshStandardMaterial({ color: 0xd48e0e, roughness: 0.78 }),
+      cheeseHoleDecoy: new THREE.MeshStandardMaterial({ color: 0x7a2117, roughness: 0.78 }),
+      bigRing: new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.7, side: THREE.DoubleSide }),
+      mouseFur: new THREE.MeshStandardMaterial({ color: 0xf7f8fa, roughness: 0.76, metalness: 0.02 }),
+      mousePink: new THREE.MeshStandardMaterial({ color: 0xe6a8ab, roughness: 0.58 }),
+      mouseEye: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.12, metalness: 0.25 }),
+      whisker: new THREE.MeshBasicMaterial({ color: 0xf4f4f6 }),
+      catBody: new THREE.MeshStandardMaterial({ color: 0xe67e22, roughness: 0.68, metalness: 0.03 }),
+      catDark: new THREE.MeshStandardMaterial({ color: 0x6e3a16, roughness: 0.8 }),
+      catCream: new THREE.MeshStandardMaterial({ color: 0xf7ead8, roughness: 0.8 }),
+      catEye: new THREE.MeshStandardMaterial({ color: 0xffe042, emissive: 0xffb300, emissiveIntensity: 0.9, roughness: 0.12 }),
+      star: new THREE.MeshBasicMaterial({ color: 0xffe042 }),
+      arch: new THREE.MeshStandardMaterial({ map: stoneMap, color: 0xc2ced8, roughness: 0.7 }),
+      pad: new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.5, roughness: 0.38 }),
+      portal: new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.86, side: THREE.DoubleSide }),
+      alertSprite: new THREE.SpriteMaterial({ map: alertSpriteTex, transparent: true, depthTest: false })
+    };
+
+    // Cached Cheese Wedge geometry
+    const cheeseShape = new THREE.Shape();
+    cheeseShape.moveTo(-0.32, -0.2);
+    cheeseShape.lineTo(0.34, -0.02);
+    cheeseShape.lineTo(-0.22, 0.26);
+    cheeseShape.closePath();
+    const cheeseWedgeGeo = new THREE.ExtrudeGeometry(cheeseShape, {
+      depth: 0.22, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.035, bevelSegments: 3
+    });
+    cheeseWedgeGeo.center();
+
+    const GEOS = {
+      wallBarH: makeWallBlockGeo(TILE * 1.06, 0.52, 0.62, 0.12),
+      wallBarV: makeWallBlockGeo(0.62, 0.52, TILE * 1.06, 0.12),
+      wallPost: makeWallBlockGeo(0.68, 0.54, 0.68, 0.14),
+      plinthH: makeWallBlockGeo(TILE * 1.06, 0.1, 0.74, 0.1),
+      plinthV: makeWallBlockGeo(0.74, 0.1, TILE * 1.06, 0.1),
+      plinthPost: makeWallBlockGeo(0.8, 0.1, 0.8, 0.12),
+      capH: makeWallBlockGeo(TILE * 1.06, 0.08, 0.69, 0.08),
+      capV: makeWallBlockGeo(0.69, 0.08, TILE * 1.06, 0.08),
+      capPost: makeWallBlockGeo(0.78, 0.09, 0.78, 0.1),
+      finial: new THREE.SphereGeometry(0.115, 14, 12),
+      lanternPost: new THREE.CylinderGeometry(0.038, 0.048, 0.22, 8),
+      lanternGlass: new THREE.CylinderGeometry(0.095, 0.075, 0.18, 8),
+      lanternCap: new THREE.ConeGeometry(0.145, 0.11, 8),
+      hedgeBush: new THREE.DodecahedronGeometry(0.95, 1),
+      treeTrunk: new THREE.CylinderGeometry(0.14, 0.2, 1.15, 7),
+      treeCrown: new THREE.DodecahedronGeometry(1.05, 1),
+      cheeseWedge: cheeseWedgeGeo,
+      cheeseHole: new THREE.SphereGeometry(0.048, 12, 10),
+      bigRing: new THREE.RingGeometry(0.55, 0.68, 36),
+      particle: new THREE.OctahedronGeometry(0.085, 0),
+      dust: new THREE.SphereGeometry(0.1, 8, 6),
+      pulseRing: new THREE.RingGeometry(0.28, 0.42, 28)
+    };
+
+    // Per-level disposables (floor plane, warning stripes, etc.)
+    const levelDisposables = [];
+    function clearGroup(g) { while (g.children.length) g.remove(g.children[0]); }
+    function disposeLevelResources() {
+      clearGroup(mazeGroup);
+      clearGroup(fxGroup);
+      while (levelDisposables.length) {
+        const res = levelDisposables.pop();
+        if (res && typeof res.dispose === 'function') res.dispose();
+      }
+    }
+
+    // ---------- AMBIENT MOTES (POLLEN / FIREFLIES) ----------
+    const MOTE_COUNT = 70;
+    const motePos = new Float32Array(MOTE_COUNT * 3);
+    const moteSeed = new Float32Array(MOTE_COUNT);
+    for (let i = 0; i < MOTE_COUNT; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 34;
+      motePos[i * 3 + 1] = 0.35 + Math.random() * 2.8;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 34;
+      moteSeed[i] = Math.random() * Math.PI * 2;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: 0xfff0a6, size: 0.14, transparent: true, opacity: 0.55, depthWrite: false
+    });
+    const ambientMotes = new THREE.Points(moteGeo, moteMat);
+    scene.add(ambientMotes);
+
+    // ---------- CHARACTER & PROP BUILDERS ----------
+    function buildMouse() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.27, 24, 20), MATS.mouseFur);
+      body.scale.set(0.82, 0.72, 1.32); body.position.set(0, 0.22, -0.04); body.castShadow = true;
+      g.add(body);
+
+      const rump = new THREE.Mesh(new THREE.SphereGeometry(0.23, 20, 18), MATS.mouseFur);
+      rump.scale.set(0.92, 0.8, 0.95); rump.position.set(0, 0.21, -0.2); rump.castShadow = true;
+      g.add(rump);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 22, 18), MATS.mouseFur);
+      head.scale.set(0.92, 0.82, 1.25); head.position.set(0, 0.27, 0.28); head.castShadow = true;
+      g.add(head);
+
+      const snout = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 14), MATS.mouseFur);
+      snout.scale.set(0.9, 0.78, 1.45); snout.position.set(0, 0.24, 0.44);
+      g.add(snout);
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), MATS.mousePink);
+      nose.position.set(0, 0.245, 0.56); g.add(nose);
+
+      [[-0.12, 0.14], [0.12, 0.14], [-0.14, -0.18], [0.14, -0.18]].forEach(([px, pz]) => {
+        const paw = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), MATS.mousePink);
+        paw.scale.set(0.85, 0.55, 1.3); paw.position.set(px, 0.04, pz);
+        g.add(paw);
+      });
+
+      [-1, 1].forEach(side => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 16), MATS.mouseFur);
+        ear.scale.set(0.95, 0.95, 0.28); ear.position.set(side * 0.135, 0.41, 0.21);
+        ear.rotation.y = side * -0.25; ear.castShadow = true;
+        g.add(ear);
+        const inner = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 12), MATS.mousePink);
+        inner.scale.set(0.95, 0.95, 0.22); inner.position.set(side * 0.135, 0.41, 0.225);
+        inner.rotation.y = side * -0.25;
+        g.add(inner);
+
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 12), MATS.mouseEye);
+        eye.position.set(side * 0.078, 0.31, 0.41); g.add(eye);
+
+        [0, 0.035].forEach(off => {
+          const curve = new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(side * 0.055, 0.24 - off * 0.4, 0.48),
+            new THREE.Vector3(side * 0.16, 0.23 - off, 0.51),
+            new THREE.Vector3(side * 0.25, 0.21 - off * 1.4, 0.46)
+          );
+          g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.0045, 5, false), MATS.whisker));
+        });
+      });
+
+      const tailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.16, -0.34),
+        new THREE.Vector3(0.04, 0.11, -0.58),
+        new THREE.Vector3(-0.03, 0.08, -0.82),
+        new THREE.Vector3(0.02, 0.1, -1.0)
+      ]);
+      const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 18, 0.018, 10, false), MATS.mousePink);
+      tail.castShadow = true; tail.name = 'tail';
+      g.add(tail);
+
+      const lantern = new THREE.PointLight(0xffcf70, 0, 9, 1.6);
+      lantern.position.set(0, 1.25, 0.12);
+      lantern.name = 'lantern';
+      g.add(lantern);
+
+      g.scale.setScalar(MOUSE_SCALE);
+      return g;
+    }
+
+    function buildCompassBeacon() {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.46, 0.55, 36),
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.035;
+      ring.name = 'ring';
+      g.add(ring);
+
+      const arrowShape = new THREE.Shape();
+      arrowShape.moveTo(0, 0.25);
+      arrowShape.lineTo(-0.15, -0.06);
+      arrowShape.lineTo(0, 0.02);
+      arrowShape.lineTo(0.15, -0.06);
+      arrowShape.closePath();
+      const arrowGeo = new THREE.ExtrudeGeometry(arrowShape, { depth: 0.032, bevelEnabled: false });
+      arrowGeo.rotateX(Math.PI / 2);
+      const arrow = new THREE.Mesh(
+        arrowGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.95 })
+      );
+      arrow.position.set(0, 0.065, 0.66);
+      arrow.name = 'arrow';
+      g.add(arrow);
+
+      const glow = new THREE.PointLight(0xffd54f, 0.65, 2.6);
+      glow.position.set(0, 0.22, 0.62);
+      glow.name = 'glow';
+      g.add(glow);
+
+      return g;
+    }
+
+    function buildCat() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), MATS.catBody);
+      body.scale.set(0.76, 0.72, 1.55); body.position.set(0, 0.34, 0); body.castShadow = true;
+      g.add(body);
+
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), MATS.catCream);
+      chest.scale.set(0.8, 0.88, 0.9); chest.position.set(0, 0.31, 0.28);
+      g.add(chest);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 16), MATS.catBody);
+      head.scale.set(1.0, 0.92, 0.95); head.position.set(0, 0.49, 0.44); head.castShadow = true;
+      g.add(head);
+
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), MATS.catCream);
+      muzzle.scale.set(1.1, 0.72, 0.95); muzzle.position.set(0, 0.43, 0.61);
+      g.add(muzzle);
+
+      [[-0.14, 0.26], [0.14, 0.26], [-0.15, -0.28], [0.15, -0.28]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.042, 0.28, 10), MATS.catBody);
+        leg.position.set(lx, 0.15, lz); leg.castShadow = true; g.add(leg);
+        const paw = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), MATS.catCream);
+        paw.scale.set(0.95, 0.6, 1.25); paw.position.set(lx, 0.03, lz + 0.02); g.add(paw);
+      });
+
+      [-1, 1].forEach(side => {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.19, 10), MATS.catDark);
+        ear.position.set(side * 0.135, 0.71, 0.41); ear.rotation.z = -side * 0.22; ear.castShadow = true;
+        g.add(ear);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), MATS.catEye);
+        eye.position.set(side * 0.088, 0.51, 0.63); g.add(eye);
+      });
+
+      const catTailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.34, -0.44),
+        new THREE.Vector3(0, 0.52, -0.68),
+        new THREE.Vector3(0.08, 0.74, -0.64),
+        new THREE.Vector3(0.02, 0.88, -0.48)
+      ]);
+      const tail = new THREE.Mesh(new THREE.TubeGeometry(catTailCurve, 14, 0.038, 8, false), MATS.catDark);
+      tail.castShadow = true; g.add(tail);
+
+      const stars = new THREE.Group();
+      stars.name = 'stars'; stars.position.y = 1.05; stars.visible = false;
+      for (let i = 0; i < 3; i++) {
+        const s = new THREE.Mesh(GEOS.particle, MATS.star);
+        const a = (i / 3) * Math.PI * 2;
+        s.position.set(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32);
+        stars.add(s);
+      }
+      g.add(stars);
+
+      const alertSprite = new THREE.Sprite(MATS.alertSprite);
+      alertSprite.name = 'alert';
+      alertSprite.scale.set(0.55, 0.55, 1);
+      alertSprite.position.set(0, 1.15, 0.3);
+      g.add(alertSprite);
+
+      g.scale.setScalar(CAT_SCALE);
+      return g;
+    }
+
+    function buildCheesePiece(scale = 0.48, isDecoy = false, isBig = false) {
+      const g = new THREE.Group();
+      const wedge = new THREE.Mesh(GEOS.cheeseWedge, isDecoy ? MATS.cheeseDecoy : MATS.cheeseReal);
+      wedge.rotation.x = Math.PI / 2; wedge.position.y = 0.24; wedge.castShadow = true;
+      g.add(wedge);
+      const holeMat = isDecoy ? MATS.cheeseHoleDecoy : MATS.cheeseHoleReal;
+      [[0.02, 0.38, 0.04], [-0.14, 0.34, -0.07], [0.1, 0.22, 0.13]].forEach(p => {
+        const h = new THREE.Mesh(GEOS.cheeseHole, holeMat);
+        h.position.set(p[0], p[1], p[2]); g.add(h);
+      });
+      g.scale.setScalar(scale);
+
+      if (isBig) {
+        const halo = new THREE.Mesh(GEOS.bigRing, MATS.bigRing);
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.04;
+        halo.name = 'halo';
+        g.add(halo);
+        const light = new THREE.PointLight(0xffca28, 1.25, 5.5);
+        light.position.y = 0.55;
+        g.add(light);
+      }
+      return g;
+    }
+
+    function buildHomeExit() {
+      const g = new THREE.Group();
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.54, 0.06, 24), MATS.pad);
+      pad.position.y = 0.03; g.add(pad);
+
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.085, 14, 28, Math.PI), MATS.arch);
+      arch.position.y = 0.06; arch.castShadow = true; g.add(arch);
+
+      const portalDisc = new THREE.Mesh(new THREE.CircleGeometry(0.36, 24), MATS.portal);
+      portalDisc.position.y = 0.42; portalDisc.name = 'portalDisc';
+      g.add(portalDisc);
+
+      const swirl = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.02, 8, 24), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.78 }));
+      swirl.position.y = 0.42; swirl.position.z = 0.015; swirl.name = 'swirl';
+      g.add(swirl);
+
+      const glow = new THREE.PointLight(0x38bdf8, 2.0, 7);
+      glow.position.y = 0.65; g.add(glow);
+      return g;
+    }
+
+    // ---------- GAME STATE ----------
+    let camModeIndex = saveState.camModeIndex;
+    let level = saveState.currentLevel;
+    let gameStarted = false;
+    let grid = [];
+    let rows = 11, cols = 11;
+    let mousePos = { r: 9, c: 1 };
+    let startPos = { r: 9, c: 1 };
+    let spawnPos = { r: 9, c: 1 };
+    let mouseDir = { dr: -1, dc: 0 };
+    let smoothYaw = Math.PI;
+    let smoothBeaconYaw = Math.PI;
+    let invulnTimer = 0;
+
+    const mouseMesh = buildMouse();
+    scene.add(mouseMesh);
+    const compassBeacon = buildCompassBeacon();
+    scene.add(compassBeacon);
+
+    let phase = 'small';
+    let cheesePieces = [];
+    let bigCheeseObj = null;
+    let homeObj = null;
+    let decoys = [];
+    let cats = [];
+    let particles = [];
+    let ringPulses = [];
+    let stepsSinceCat = 0;
+    let cheeseCollected = 0;
+    let levelSteps = 0;
+    let levelElapsed = 0;
+    let isMapExpanded = false;
+    let shakeTime = 0;
+    let hopAnim = 0;
+    let lastTime = performance.now();
+    let cornerLights = [];
+    let activeHoldDir = null;
+    let nextHoldStepAt = 0;
+    let lastTimerDisplayed = -1;
+
+    // ---------- UI ELEMENTS ----------
+    const lvlSelect = document.getElementById('lvl-select');
+    const titleModal = document.getElementById('title-modal');
+    const winModal = document.getElementById('win-modal');
+    const toastEl = document.getElementById('toast');
+    const flashEl = document.getElementById('flash');
+    const miniWrap = document.getElementById('minimap-wrap');
+    const miniCanvas = document.getElementById('minimap');
+    const miniLabel = document.getElementById('minimap-label');
+    const mapBackdrop = document.getElementById('map-backdrop');
+    const mctx = miniCanvas.getContext('2d');
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function refreshLevelSelect() {
+      lvlSelect.innerHTML = '';
+      for (let i = 1; i <= MAX_LEVEL; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        const done = saveState.completed[i];
+        opt.textContent = done ? `Level ${i} ✓` : `Level ${i}`;
+        lvlSelect.appendChild(opt);
+      }
+      lvlSelect.value = level;
+    }
+
+    function refreshTitleStats() {
+      const clearedCount = Object.keys(saveState.completed).length;
+      document.getElementById('title-cur-lvl').textContent = `Level ${level}`;
+      document.getElementById('title-cleared').textContent = `${clearedCount} / ${MAX_LEVEL}`;
+      document.getElementById('btn-start').textContent = level > 1 ? `▶ Play Level ${level}` : '▶ Play Game';
+    }
+
+    let toastTimer = null;
+    function showToast(msg, cls = '') {
+      toastEl.textContent = msg;
+      toastEl.className = 'show ' + cls;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.className = ''; }, 1700);
+    }
+
+    function flashScreen() {
+      flashEl.classList.add('active');
+      setTimeout(() => flashEl.classList.remove('active'), 230);
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-lvl').textContent = level;
+      lvlSelect.value = level;
+      const goalPill = document.getElementById('hud-goal-pill');
+      if (phase === 'small') {
+        goalPill.innerHTML = `CHEESE <span class="val">${cheeseCollected}</span>/<span>${cheesePieces.length}</span>`;
+      } else if (phase === 'big') {
+        goalPill.innerHTML = `GOAL <span class="val">BIG CHEESE</span>`;
+      } else {
+        goalPill.innerHTML = `GOAL <span class="val home">HOME / EXIT</span>`;
+      }
+      const zone = level <= 30 ? 'Morning' : level <= 70 ? 'Twilight' : 'Midnight';
+      document.getElementById('hud-zone').textContent = zone;
+      document.getElementById('btn-cam').textContent = CAM_LABELS[CAM_MODES[camModeIndex]];
+      document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
+      lastTimerDisplayed = Math.floor(levelElapsed);
+      document.getElementById('hud-time').textContent = formatTime(levelElapsed);
+    }
+
+    function applyAtmosphere() {
+      const lantern = mouseMesh.getObjectByName('lantern');
+      const mode = CAM_MODES[camModeIndex];
+      const isOverview = mode === 'top' || mode === 'tilted';
+
+      if (level <= 30) {
+        scene.background = skyTextures.morning;
+        scene.fog = isOverview ? null : new THREE.Fog(0xd4ebc9, 15, 44);
+        hemiLight.color.set(0xfffbe8);
+        hemiLight.groundColor.set(0x42662e);
+        hemiLight.intensity = 0.82;
+        dirLight.intensity = 0.86;
+        dirLight.color.set(0xfff0cc);
+        lantern.intensity = 0;
+        moteMat.color.set(0xfff2a8);
+        moteMat.opacity = 0.52;
+        MATS.lanternGlass.emissiveIntensity = 0.55;
+        cornerLights.forEach(l => { l.intensity = 0.25; l.distance = 7.5; });
+        MATS.floor.color.setHex(0xe8f2d8);
+      } else if (level <= 70) {
+        scene.background = skyTextures.twilight;
+        scene.fog = isOverview ? null : new THREE.Fog(0x28344f, 11.5, 34);
+        hemiLight.color.set(0x8e7ec4);
+        hemiLight.groundColor.set(0x22302a);
+        hemiLight.intensity = isOverview ? 0.54 : 0.42;
+        dirLight.intensity = isOverview ? 0.58 : 0.52;
+        dirLight.color.set(0xffa470);
+        lantern.intensity = isOverview ? 0.75 : 1.35;
+        moteMat.color.set(0xffcf78);
+        moteMat.opacity = 0.75;
+        MATS.lanternGlass.emissiveIntensity = 1.65;
+        cornerLights.forEach(l => { l.intensity = 1.65; l.distance = 11; });
+        MATS.floor.color.setHex(0x9fb59a);
+      } else {
+        scene.background = skyTextures.midnight;
+        scene.fog = isOverview ? null : new THREE.Fog(0x0b1220, 8.2, 24);
+        hemiLight.color.set(0x4d68a3);
+        hemiLight.groundColor.set(0x121c22);
+        hemiLight.intensity = isOverview ? 0.34 : 0.22;
+        dirLight.intensity = isOverview ? 0.36 : 0.24;
+        dirLight.color.set(0x7ca2e6);
+        lantern.intensity = isOverview ? 2.2 : 3.2;
+        moteMat.color.set(0xffe173);
+        moteMat.opacity = 0.94;
+        MATS.lanternGlass.emissiveIntensity = 2.15;
+        cornerLights.forEach(l => { l.intensity = 2.2; l.distance = 12.5; });
+        MATS.floor.color.setHex(0x637975);
+      }
+    }
+
+    function computeFitDistance(padding = 3.2) {
+      const worldSpan = Math.max(rows, cols) * TILE + padding;
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const halfTanV = Math.tan(vFov / 2);
+      const halfTanH = halfTanV * Math.max(0.6, camera.aspect);
+      const distV = (worldSpan / 2) / halfTanV;
+      const distH = (worldSpan / 2) / halfTanH;
+      return Math.max(distV, distH) * 1.1;
+    }
+
+    function snapCameraToMode() {
+      const mode = CAM_MODES[camModeIndex];
+      const sp = worldPos(mousePos.r, mousePos.c, _vTarget);
+      if (mode === 'top') {
+        const h = computeFitDistance(3.8);
+        camera.position.set(0, h, 0.2);
+        camera.lookAt(0, 0, 0);
+      } else if (mode === 'tilted') {
+        const d = computeFitDistance(3.6);
+        camera.position.set(0, d * 0.68, d * 0.62);
+        camera.lookAt(0, 0, 0);
+      } else {
+        const fx = Math.sin(smoothYaw);
+        const fz = Math.cos(smoothYaw);
+        const probe = worldToGrid(sp.x - fx * 1.85, sp.z - fz * 1.85);
+        const blocked = probe.r < 0 || probe.r >= rows || probe.c < 0 || probe.c >= cols || grid[probe.r][probe.c] === 1;
+        const backDist = blocked ? 1.18 : 2.1;
+        const camY = blocked ? 1.58 : 1.42;
+        camera.position.set(sp.x - fx * backDist, camY, sp.z - fz * backDist);
+        camera.lookAt(sp.x + fx * 1.85, 0.22, sp.z + fz * 1.85);
+      }
+    }
+
+    function worldPos(r, c, out = new THREE.Vector3()) {
+      return out.set((c - cols / 2 + 0.5) * TILE, 0, (r - rows / 2 + 0.5) * TILE);
+    }
+
+    function worldToGrid(x, z) {
+      return {
+        r: Math.round(z / TILE + rows / 2 - 0.5),
+        c: Math.round(x / TILE + cols / 2 - 0.5)
+      };
+    }
+
+    function getCurrentTargetWorldPos() {
+      if (phase === 'home' && homeObj) {
+        return { pos: worldPos(homeObj.r, homeObj.c, _vTarget), color: 0x38bdf8 };
+      }
+      if (phase === 'big' && bigCheeseObj) {
+        return { pos: worldPos(bigCheeseObj.r, bigCheeseObj.c, _vTarget), color: 0xf59e0b };
+      }
+      let best = null;
+      let bestDist = Infinity;
+      for (const cp of cheesePieces) {
+        if (cp.collected) continue;
+        const d = Math.hypot(cp.r - mousePos.r, cp.c - mousePos.c);
+        if (d < bestDist) { bestDist = d; best = cp; }
+      }
+      if (!best) return null;
+      return { pos: worldPos(best.r, best.c, _vTarget), color: 0xffd54f };
+    }
+
+    function findTileAtDistance(origin, targetSteps = 10) {
+      const q = [{ r: origin.r, c: origin.c, dist: 0 }];
+      const seen = new Set([`${origin.r},${origin.c}`]);
+      let best = { r: origin.r, c: origin.c, dist: 0, diff: 999 };
+      while (q.length) {
+        const cur = q.shift();
+        const diff = Math.abs(cur.dist - targetSteps);
+        if (cur.dist > 0 && (diff < best.diff || (diff === best.diff && cur.dist > best.dist))) {
+          best = { r: cur.r, c: cur.c, dist: cur.dist, diff };
+        }
+        for (const [dr, dc] of CARDINAL_DIRS) {
+          const nr = cur.r + dr, nc = cur.c + dc, k = `${nr},${nc}`;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] === 0 && !seen.has(k)) {
+            seen.add(k); q.push({ r: nr, c: nc, dist: cur.dist + 1 });
+          }
+        }
+      }
+      return { r: best.r, c: best.c };
+    }
+
+    // ---------- SEEDED MAZE GENERATOR ----------
+    function generateMaze(lvl) {
+      const rng = mulberry32(lvl * 7919 + 1337);
+      const size = Math.min(21, 11 + Math.floor((lvl - 1) / 14) * 2);
+      rows = size; cols = size;
+      grid = Array.from({ length: rows }, () => Array(cols).fill(1));
+
+      const stack = [{ r: rows - 2, c: 1 }];
+      grid[rows - 2][1] = 0;
+      const dirs = [[-2, 0], [2, 0], [0, -2], [0, 2]];
+      while (stack.length) {
+        const cur = stack[stack.length - 1];
+        const choices = [];
+        for (const [dr, dc] of dirs) {
+          const nr = cur.r + dr, nc = cur.c + dc;
+          if (nr > 0 && nr < rows - 1 && nc > 0 && nc < cols - 1 && grid[nr][nc] === 1) {
+            choices.push({ r: nr, c: nc, mr: cur.r + dr / 2, mc: cur.c + dc / 2 });
+          }
+        }
+        if (!choices.length) { stack.pop(); continue; }
+        const next = choices[Math.floor(rng() * choices.length)];
+        grid[next.mr][next.mc] = 0;
+        grid[next.r][next.c] = 0;
+        stack.push({ r: next.r, c: next.c });
+      }
+
+      // Open loops for dodging cats and smoother routing
+      const extra = Math.floor(size * 0.68);
+      for (let i = 0; i < extra; i++) {
+        const rr = 1 + Math.floor(rng() * (rows - 2));
+        const cc = 1 + Math.floor(rng() * (cols - 2));
+        if (grid[rr][cc] === 1) {
+          const vert = grid[rr - 1][cc] === 0 && grid[rr + 1][cc] === 0;
+          const horiz = grid[rr][cc - 1] === 0 && grid[rr][cc + 1] === 0;
+          if (vert || horiz) grid[rr][cc] = 0;
+        }
+      }
+
+      startPos = { r: rows - 2, c: 1 };
+      return rng;
+    }
+
+    // ---------- LEVEL BUILDER ----------
+    function addInstanced(geo, mat, matrices, cast = true, receive = true) {
+      if (!matrices.length) return null;
+      const im = new THREE.InstancedMesh(geo, mat, matrices.length);
+      im.castShadow = cast; im.receiveShadow = receive;
+      for (let i = 0; i < matrices.length; i++) im.setMatrixAt(i, matrices[i]);
+      im.instanceMatrix.needsUpdate = true;
+      mazeGroup.add(im);
+      return im;
+    }
+
+    function buildLevel(lvl) {
+      level = Math.min(MAX_LEVEL, Math.max(1, lvl));
+      disposeLevelResources();
+      cats = []; particles = []; ringPulses = []; cheesePieces = []; decoys = []; cornerLights = [];
+      bigCheeseObj = null; homeObj = null; phase = 'small';
+      cheeseCollected = 0; stepsSinceCat = 0; levelSteps = 0; levelElapsed = 0; invulnTimer = 0;
+      activeHoldDir = null;
+      winModal.classList.remove('open');
+
+      const rng = generateMaze(level);
+      mousePos = { ...startPos };
+      spawnPos = { ...startPos };
+
+      const openDir = CARDINAL_DIRS.find(([dr, dc]) => grid[startPos.r + dr][startPos.c + dc] === 0) || [-1, 0];
+      mouseDir = { dr: openDir[0], dc: openDir[1] };
+      smoothYaw = Math.atan2(mouseDir.dc, mouseDir.dr);
+      smoothBeaconYaw = smoothYaw;
+
+      // Dynamic shadow camera bounds fit neatly to current maze size
+      const shadowSpan = Math.max(14, (Math.max(rows, cols) * TILE) * 0.62);
+      dirLight.shadow.camera.left = -shadowSpan;
+      dirLight.shadow.camera.right = shadowSpan;
+      dirLight.shadow.camera.top = shadowSpan;
+      dirLight.shadow.camera.bottom = -shadowSpan;
+      dirLight.shadow.camera.updateProjectionMatrix();
+
+      // Floor plane (disposed per level)
+      const floorGeo = new THREE.PlaneGeometry(cols * TILE + 26, rows * TILE + 26);
+      levelDisposables.push(floorGeo);
+      grassMap.repeat.set((cols + 16) / 2, (rows + 16) / 2);
+      const floor = new THREE.Mesh(floorGeo, MATS.floor);
+      floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+      mazeGroup.add(floor);
+
+      // Garden hedges & outer trees
+      const hedgeMats = [];
+      const trunkMats = [];
+      const crownMats = [];
+      const pad = 1.65;
+      const halfW = (cols * TILE) / 2 + pad;
+      const halfH = (rows * TILE) / 2 + pad;
+
+      for (let x = -halfW; x <= halfW; x += 1.68) {
+        _vDummy.position.set(x, 0.44, -halfH); _vDummy.rotation.set(0, 0, 0);
+        _vDummy.scale.set(1.12, 0.85 + Math.sin(x * 0.8) * 0.14, 1.0); _vDummy.updateMatrix();
+        hedgeMats.push(_vDummy.matrix.clone());
+        _vDummy.position.set(x, 0.44, halfH);
+        _vDummy.scale.set(1.12, 0.85 + Math.cos(x * 0.8) * 0.14, 1.0); _vDummy.updateMatrix();
+        hedgeMats.push(_vDummy.matrix.clone());
+      }
+      for (let z = -halfH + 1.68; z < halfH; z += 1.68) {
+        _vDummy.position.set(-halfW, 0.44, z); _vDummy.rotation.set(0, 0, 0);
+        _vDummy.scale.set(1.0, 0.85 + Math.sin(z * 0.8) * 0.14, 1.12); _vDummy.updateMatrix();
+        hedgeMats.push(_vDummy.matrix.clone());
+        _vDummy.position.set(halfW, 0.44, z);
+        _vDummy.scale.set(1.0, 0.85 + Math.cos(z * 0.8) * 0.14, 1.12); _vDummy.updateMatrix();
+        hedgeMats.push(_vDummy.matrix.clone());
+      }
+
+      // Scenic garden trees outside the hedge perimeter
+      const treeCount = 18;
+      for (let i = 0; i < treeCount; i++) {
+        const angle = (i / treeCount) * Math.PI * 2 + rng() * 0.25;
+        const dist = Math.max(halfW, halfH) + 3.2 + rng() * 3.8;
+        const tx = Math.cos(angle) * dist;
+        const tz = Math.sin(angle) * dist;
+        const sc = 0.85 + rng() * 0.55;
+        _vDummy.position.set(tx, 0.56 * sc, tz); _vDummy.rotation.set(0, rng() * Math.PI, 0);
+        _vDummy.scale.setScalar(sc); _vDummy.updateMatrix();
+        trunkMats.push(_vDummy.matrix.clone());
+        _vDummy.position.set(tx, 1.65 * sc, tz);
+        _vDummy.scale.set(sc * (0.95 + rng() * 0.25), sc * (0.95 + rng() * 0.25), sc * (0.95 + rng() * 0.25));
+        _vDummy.updateMatrix();
+        crownMats.push(_vDummy.matrix.clone());
+      }
+
+      // Stone-and-wood maze walls + framed corner lanterns (InstancedMesh)
+      const postMats = [], barHMats = [], barVMats = [];
+      const pPostMats = [], pBarHMats = [], pBarVMats = [];
+      const cPostMats = [], cBarHMats = [], cBarVMats = [];
+      const finialMats = [];
+      const lampPostMats = [], lampGlassMats = [], lampCapMats = [];
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (grid[r][c] !== 1) continue;
+          const p = worldPos(r, c, _vTarget);
+          const isCorner = (r === 0 || r === rows - 1) && (c === 0 || c === cols - 1);
+          const isEdge = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
+          const hScale = isEdge ? 1.18 : 1.0;
+
+          _vDummy.rotation.set(0, 0, 0);
+          _vDummy.position.set(p.x, 0, p.z); _vDummy.scale.set(1, hScale, 1); _vDummy.updateMatrix();
+          postMats.push(_vDummy.matrix.clone());
+          _vDummy.position.set(p.x, 0, p.z); _vDummy.scale.set(1, 1, 1); _vDummy.updateMatrix();
+          pPostMats.push(_vDummy.matrix.clone());
+          _vDummy.position.set(p.x, 0.54 * hScale, p.z); _vDummy.scale.set(1, 1, 1); _vDummy.updateMatrix();
+          cPostMats.push(_vDummy.matrix.clone());
+
+          if (isCorner || (r % 2 === 0 && c % 2 === 0)) {
+            _vDummy.position.set(p.x, 0.54 * hScale + 0.15, p.z);
+            _vDummy.scale.setScalar(isCorner ? 1.18 : 0.9);
+            _vDummy.updateMatrix();
+            finialMats.push(_vDummy.matrix.clone());
+          }
+
+          if (isCorner) {
+            const topY = 0.54 * hScale + 0.25;
+            _vDummy.position.set(p.x, topY + 0.11, p.z); _vDummy.scale.setScalar(1); _vDummy.updateMatrix();
+            lampPostMats.push(_vDummy.matrix.clone());
+            _vDummy.position.set(p.x, topY + 0.3, p.z); _vDummy.updateMatrix();
+            lampGlassMats.push(_vDummy.matrix.clone());
+            _vDummy.position.set(p.x, topY + 0.44, p.z); _vDummy.updateMatrix();
+            lampCapMats.push(_vDummy.matrix.clone());
+
+            const ptLight = new THREE.PointLight(0xffbe55, 0.72, 8.5);
+            ptLight.position.set(p.x, topY + 0.36, p.z);
+            mazeGroup.add(ptLight);
+            cornerLights.push(ptLight);
+          }
+
+          if (c + 1 < cols && grid[r][c + 1] === 1) {
+            const bs = (r === 0 || r === rows - 1) ? 1.18 : 1.0;
+            _vDummy.position.set(p.x + TILE / 2, 0, p.z); _vDummy.scale.set(1, bs, 1); _vDummy.updateMatrix();
+            barHMats.push(_vDummy.matrix.clone());
+            _vDummy.position.set(p.x + TILE / 2, 0, p.z); _vDummy.scale.set(1, 1, 1); _vDummy.updateMatrix();
+            pBarHMats.push(_vDummy.matrix.clone());
+            _vDummy.position.set(p.x + TILE / 2, 0.52 * bs, p.z); _vDummy.scale.set(1, 1, 1); _vDummy.updateMatrix();
+            cBarHMats.push(_vDummy.matrix.clone());
+          }
+          if (r + 1 < rows && grid[r + 1][c] === 1) {
+            const bs = (c === 0 || c === cols - 1) ? 1.18 : 1.0;
+            _vDummy.position.set(p.x, 0, p.z + TILE / 2); _vDummy.scale.set(1, bs, 1); _vDummy.updateMatrix();
+            barVMats.push(_vDummy.matrix.clone());
+            _vDummy.position.set(p.x, 0, p.z + TILE / 2); _vDummy.scale.set(1, 1, 1); _vDummy.updateMatrix();
+            pBarVMats.push(_vDummy.matrix.clone());
+            _vDummy.position.set(p.x, 0.52 * bs, p.z + TILE / 2); _vDummy.scale.set(1, 1, 1); _vDummy.updateMatrix();
+            cBarVMats.push(_vDummy.matrix.clone());
+          }
+        }
+      }
+
+      addInstanced(GEOS.wallPost, MATS.wall, postMats);
+      addInstanced(GEOS.wallBarH, MATS.wall, barHMats);
+      addInstanced(GEOS.wallBarV, MATS.wall, barVMats);
+      addInstanced(GEOS.plinthPost, MATS.trim, pPostMats);
+      addInstanced(GEOS.plinthH, MATS.trim, pBarHMats);
+      addInstanced(GEOS.plinthV, MATS.trim, pBarVMats);
+      addInstanced(GEOS.capPost, MATS.cap, cPostMats);
+      addInstanced(GEOS.capH, MATS.cap, cBarHMats);
+      addInstanced(GEOS.capV, MATS.cap, cBarVMats);
+      addInstanced(GEOS.finial, MATS.brass, finialMats);
+      addInstanced(GEOS.lanternPost, MATS.lanternFrame, lampPostMats);
+      addInstanced(GEOS.lanternGlass, MATS.lanternGlass, lampGlassMats, false, false);
+      addInstanced(GEOS.lanternCap, MATS.lanternFrame, lampCapMats);
+      addInstanced(GEOS.hedgeBush, MATS.hedge, hedgeMats);
+      addInstanced(GEOS.treeTrunk, MATS.treeTrunk, trunkMats);
+      addInstanced(GEOS.treeCrown, MATS.treeCrown, crownMats);
+
+      // Cheese placement (seeded dead ends + spaced open tiles)
+      const openTiles = [];
+      const deadEnds = [];
+      for (let r = 1; r < rows - 1; r++) {
+        for (let c = 1; c < cols - 1; c++) {
+          if (grid[r][c] !== 0 || (r === startPos.r && c === startPos.c)) continue;
+          const neighbors = CARDINAL_DIRS.filter(([dr, dc]) => grid[r + dr][c + dc] === 0).length;
+          if (neighbors === 1) deadEnds.push({ r, c });
+          openTiles.push({ r, c });
+        }
+      }
+
+      const usedKeys = new Set();
+      const targetCount = Math.min(12, 4 + Math.floor(level / 12));
+      const addCheeseAt = (r, c) => {
+        const key = `${r},${c}`;
+        if (usedKeys.has(key)) return;
+        usedKeys.add(key);
+        const mesh = buildCheesePiece(0.56, false, false);
+        const wp = worldPos(r, c, _vTarget);
+        mesh.position.set(wp.x, 0, wp.z);
+        mazeGroup.add(mesh);
+        cheesePieces.push({ r, c, mesh, collected: false });
+      };
+
+      shuffleWith(deadEnds, rng);
+      deadEnds.slice(0, Math.max(2, Math.floor(targetCount * 0.6))).forEach(pt => addCheeseAt(pt.r, pt.c));
+
+      shuffleWith(openTiles, rng);
+      for (const pt of openTiles) {
+        if (cheesePieces.length >= targetCount) break;
+        const farEnough = cheesePieces.every(cp => Math.abs(cp.r - pt.r) + Math.abs(cp.c - pt.c) >= 4);
+        if (farEnough) addCheeseAt(pt.r, pt.c);
+      }
+      if (cheesePieces.length === 0 && openTiles.length > 0) addCheeseAt(openTiles[0].r, openTiles[0].c);
+
+      // Decoy trap cheese from Level 50+
+      if (level >= 50) {
+        const decoyTile = openTiles.find(pt => !usedKeys.has(`${pt.r},${pt.c}`));
+        if (decoyTile) {
+          const dm = buildCheesePiece(0.55, true, false);
+          const wp = worldPos(decoyTile.r, decoyTile.c, _vTarget);
+          dm.position.set(wp.x, 0, wp.z);
+          mazeGroup.add(dm);
+          decoys.push({ r: decoyTile.r, c: decoyTile.c, mesh: dm, triggered: false });
+        }
+      }
+
+      const sp = worldPos(mousePos.r, mousePos.c, _vTarget);
+      mouseMesh.position.set(sp.x, 0, sp.z);
+      mouseMesh.rotation.y = smoothYaw;
+      mouseMesh.visible = true;
+      compassBeacon.position.set(sp.x, 0, sp.z);
+      snapCameraToMode();
+
+      applyAtmosphere();
+      writeSave();
+      refreshLevelSelect();
+      refreshTitleStats();
+      updateHUD();
+      drawMinimap();
+    }
+
+    function spawnBigCheese() {
+      const spot = findTileAtDistance(mousePos, 10);
+      const mesh = buildCheesePiece(0.96, false, true);
+      const wp = worldPos(spot.r, spot.c, _vTarget);
+      mesh.position.set(wp.x, 0, wp.z);
+      mazeGroup.add(mesh);
+      bigCheeseObj = { r: spot.r, c: spot.c, mesh };
+      phase = 'big';
+      spawnBurst(wp.x, 0.35, wp.z, 0xffd54f, 16);
+      sfx.bigCheese();
+      showToast('BIG CHEESE APPEARED! (~10 STEPS)', 'gold');
+      updateHUD();
+      drawMinimap();
+    }
+
+    function spawnHomeExit() {
+      const spot = findTileAtDistance(mousePos, 10);
+      const mesh = buildHomeExit();
+      const wp = worldPos(spot.r, spot.c, _vTarget);
+      mesh.position.set(wp.x, 0, wp.z);
+      mazeGroup.add(mesh);
+      homeObj = { r: spot.r, c: spot.c, mesh };
+      phase = 'home';
+      spawnBurst(wp.x, 0.45, wp.z, 0x38bdf8, 18);
+      sfx.bigCheese();
+      showToast('HOME PORTAL OPENED! (~10 STEPS)', 'home');
+      updateHUD();
+      drawMinimap();
+    }
+
+    // ---------- PARTICLES & RING PULSES ----------
+    function spawnBurst(x, y, z, colorHex, count = 10) {
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+      levelDisposables.push(mat);
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(GEOS.particle, mat);
+        m.position.set(x, y, z);
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+        const speed = 1.4 + Math.random() * 2.2;
+        fxGroup.add(m);
+        particles.push({
+          mesh: m,
+          vx: Math.cos(angle) * speed,
+          vy: 1.8 + Math.random() * 2.4,
+          vz: Math.sin(angle) * speed,
+          life: 0.55 + Math.random() * 0.2,
+          maxLife: 0.75,
+          isDust: false
+        });
+      }
+    }
+
+    function spawnDust(x, z) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xe8e0cc, transparent: true, opacity: 0.55 });
+      levelDisposables.push(mat);
+      const m = new THREE.Mesh(GEOS.dust, mat);
+      m.position.set(x + (Math.random() - 0.5) * 0.16, 0.1, z + (Math.random() - 0.5) * 0.16);
+      fxGroup.add(m);
+      particles.push({
+        mesh: m,
+        vx: (Math.random() - 0.5) * 0.4,
+        vy: 0.35 + Math.random() * 0.3,
+        vz: (Math.random() - 0.5) * 0.4,
+        life: 0.38,
+        maxLife: 0.38,
+        isDust: true
+      });
+    }
+
+    function spawnRingPulse(x, z, colorHex) {
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+      levelDisposables.push(mat);
+      const m = new THREE.Mesh(GEOS.pulseRing, mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.045, z);
+      fxGroup.add(m);
+      ringPulses.push({ mesh: m, life: 0.48, maxLife: 0.48 });
+    }
+
+    // ---------- FAIR STRAIGHT-LINE CAT AMBUSH ----------
+    function hasPerpendicularEscape(r, c, dr, dc) {
+      const pDirs = dr !== 0 ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]];
+      const checkSpots = [[r, c], [r + dr, c + dc], [r - dr, c - dc]];
+      return checkSpots.some(([cr, cc]) => {
+        if (cr < 1 || cr >= rows - 1 || cc < 1 || cc >= cols - 1 || grid[cr][cc] !== 0) return false;
+        return pDirs.some(([pr, pc]) => {
+          const nr = cr + pr, nc = cc + pc;
+          return nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] === 0;
+        });
+      });
+    }
+
+    function spawnCatAmbush(forceSingle = false) {
+      const candidates = [];
+      for (const [dr, dc] of CARDINAL_DIRS) {
+        if (!hasPerpendicularEscape(mousePos.r, mousePos.c, dr, dc)) continue;
+        // Walk from mouse toward cat spawn
+        let lenToSpawn = 0;
+        let sr = mousePos.r, sc = mousePos.c;
+        while (
+          sr + dr > 0 && sr + dr < rows - 1 &&
+          sc + dc > 0 && sc + dc < cols - 1 &&
+          grid[sr + dr][sc + dc] === 0 &&
+          lenToSpawn < 8
+        ) {
+          sr += dr; sc += dc; lenToSpawn++;
+        }
+        if (lenToSpawn < 3) continue;
+
+        // Walk opposite direction from mouse to wall the cat will bonk into
+        let lenPast = 0;
+        let er = mousePos.r, ec = mousePos.c;
+        while (
+          er - dr > 0 && er - dr < rows - 1 &&
+          ec - dc > 0 && ec - dc < cols - 1 &&
+          grid[er - dr][ec - dc] === 0 &&
+          lenPast < 10
+        ) {
+          er -= dr; ec -= dc; lenPast++;
+        }
+        candidates.push({
+          sr, sc, er, ec,
+          dr: -dr, dc: -dc,
+          totalLen: lenToSpawn + lenPast + 1
+        });
+      }
+      if (!candidates.length) return;
+
+      const count = (!forceSingle && level >= 80 && candidates.length >= 2 && Math.random() < 0.32) ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const pick = candidates.splice(Math.floor(Math.random() * candidates.length), 1)[0];
+        if (!pick) break;
+
+        const catMesh = buildCat();
+        const startWP = worldPos(pick.sr, pick.sc);
+        const endWP = worldPos(pick.er, pick.ec);
+        catMesh.position.set(startWP.x, 0, startWP.z);
+        catMesh.rotation.y = Math.atan2(pick.dc, pick.dr);
+        fxGroup.add(catMesh);
+
+        // Accurate full-corridor chevron danger lane
+        const stripeLen = Math.max(TILE, (pick.totalLen - 0.15) * TILE);
+        const stripeGeo = new THREE.PlaneGeometry(stripeLen, 0.44);
+        const stripeMat = new THREE.MeshBasicMaterial({
+          map: chevronTex.clone(),
+          color: 0xff6b5b,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide
+        });
+        stripeMat.map.needsUpdate = true;
+        stripeMat.map.repeat.set(Math.max(2, pick.totalLen * 0.8), 1);
+        levelDisposables.push(stripeGeo, stripeMat, stripeMat.map);
+
+        const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+        stripe.rotation.x = -Math.PI / 2;
+        stripe.rotation.z = -Math.atan2(pick.dr, pick.dc);
+        stripe.position.set((startWP.x + endWP.x) / 2, 0.025, (startWP.z + endWP.z) / 2);
+        fxGroup.add(stripe);
+
+        cats.push({
+          sr: pick.sr, sc: pick.sc,
+          dr: pick.dr, dc: pick.dc,
+          x: startWP.x, z: startWP.z,
+          mesh: catMesh,
+          stripe,
+          warnTimer: 0.6,
+          warnTotal: 0.6,
+          speed: 5.8 + Math.min(4.2, level * 0.04),
+          state: 'warn',
+          bonkTimer: 0
+        });
+      }
+
+      sfx.alert(); flashScreen(); shakeTime = 0.25;
+      showToast(count > 1 ? 'DOUBLE CAT AMBUSH!' : 'CAT! TURN TO DODGE!');
+      drawMinimap();
+    }
+
+    // ---------- MOVEMENT ----------
+    function handleRelativeInput(action) {
+      if (!gameStarted || isMapExpanded || titleModal.classList.contains('open')) return;
+      const mode = CAM_MODES[camModeIndex];
+      if (mode === 'top' || mode === 'tilted') {
+        if (action === 'up') tryMove(-1, 0);
+        else if (action === 'down') tryMove(1, 0);
+        else if (action === 'left') tryMove(0, -1);
+        else if (action === 'right') tryMove(0, 1);
+      } else {
+        if (action === 'up') tryMove(mouseDir.dr, mouseDir.dc);
+        else if (action === 'down') tryMove(-mouseDir.dr, -mouseDir.dc);
+        else if (action === 'left') tryMove(-mouseDir.dc, mouseDir.dr);
+        else if (action === 'right') tryMove(mouseDir.dc, -mouseDir.dr);
+      }
+    }
+
+    function tryMove(dr, dc) {
+      unlockAudio();
+      if (winModal.classList.contains('open')) return;
+      const nr = mousePos.r + dr, nc = mousePos.c + dc;
+      mouseDir = { dr, dc };
+
+      if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] === 1) {
+        sfx.bump();
+        return;
+      }
+
+      mousePos = { r: nr, c: nc };
+      levelSteps++;
+      hopAnim = 1.0;
+      sfx.step();
+
+      const wp = worldPos(nr, nc, _vTarget);
+
+      if (phase === 'small') {
+        for (const cp of cheesePieces) {
+          if (!cp.collected && cp.r === nr && cp.c === nc) {
+            cp.collected = true;
+            cp.mesh.visible = false;
+            spawnPos = { r: nr, c: nc };
+            cheeseCollected++;
+            spawnBurst(wp.x, 0.28, wp.z, 0xffca28, 12);
+            spawnRingPulse(wp.x, wp.z, 0x2ecc71);
+            sfx.cheese();
+            showToast(`CHEESE SAVED! (${cheeseCollected}/${cheesePieces.length})`, 'safe');
+            updateHUD();
+          }
+        }
+        if (cheesePieces.length > 0 && cheeseCollected >= cheesePieces.length) {
+          spawnBigCheese();
+        }
+      } else if (phase === 'big' && bigCheeseObj && nr === bigCheeseObj.r && nc === bigCheeseObj.c) {
+        mazeGroup.remove(bigCheeseObj.mesh);
+        bigCheeseObj = null;
+        spawnPos = { r: nr, c: nc };
+        spawnBurst(wp.x, 0.42, wp.z, 0xffd54f, 18);
+        spawnRingPulse(wp.x, wp.z, 0xf59e0b);
+        spawnHomeExit();
+      } else if (phase === 'home' && homeObj && nr === homeObj.r && nc === homeObj.c) {
+        sfx.win();
+        spawnBurst(wp.x, 0.48, wp.z, 0x38bdf8, 22);
+        const timeSec = Math.max(1, Math.round(levelElapsed));
+        const prev = saveState.completed[level];
+        const bestTime = prev ? Math.min(prev.bestTime, timeSec) : timeSec;
+        const bestSteps = prev ? Math.min(prev.bestSteps, levelSteps) : levelSteps;
+        saveState.completed[level] = { bestTime, bestSteps };
+        if (level < MAX_LEVEL) saveState.maxUnlocked = Math.max(saveState.maxUnlocked, level + 1);
+        writeSave();
+        refreshLevelSelect();
+        refreshTitleStats();
+
+        document.getElementById('win-text').textContent = level === MAX_LEVEL
+          ? 'You conquered all 100 levels of Cheese Rush 3D!'
+          : `Level ${level} cleared! All small cheese, the Big Cheese, and Home reached.`;
+        document.getElementById('win-time').textContent = formatTime(timeSec);
+        document.getElementById('win-best').textContent = formatTime(bestTime);
+        document.getElementById('win-steps').textContent = String(levelSteps);
+        document.getElementById('btn-next').textContent = level < MAX_LEVEL ? 'Next Level →' : 'Play Level 1';
+        winModal.classList.add('open');
+        drawMinimap();
+        return;
+      }
+
+      for (const dcObj of decoys) {
+        if (!dcObj.triggered && dcObj.r === nr && dcObj.c === nc) {
+          dcObj.triggered = true;
+          dcObj.mesh.visible = false;
+          spawnBurst(wp.x, 0.3, wp.z, 0xff5a36, 14);
+          sfx.decoy();
+          showToast('FAKE CHEESE! CAT TRAP!');
+          spawnCatAmbush(true);
+        }
+      }
+
+      stepsSinceCat++;
+      const cooldown = Math.max(5, 13 - Math.floor(level / 14));
+      const chance = Math.min(0.45, 0.14 + level * 0.003);
+      if (!cats.length && stepsSinceCat >= cooldown && Math.random() < chance) {
+        stepsSinceCat = 0;
+        spawnCatAmbush();
+      }
+      drawMinimap();
+    }
+
+    function respawnAtCheckpoint() {
+      sfx.caught(); flashScreen(); shakeTime = 0.42;
+      showToast('CAUGHT! BACK TO LAST CHEESE');
+      for (const c of cats) { fxGroup.remove(c.mesh); fxGroup.remove(c.stripe); }
+      cats = [];
+      mousePos = { ...spawnPos };
+      const wp = worldPos(mousePos.r, mousePos.c, _vTarget);
+      mouseMesh.position.set(wp.x, 0, wp.z);
+      spawnRingPulse(wp.x, wp.z, 0xe74c3c);
+      invulnTimer = 0.7;
+      drawMinimap();
+    }
+
+    // ---------- MINIMAP ----------
+    function setMapExpanded(expanded) {
+      isMapExpanded = expanded;
+      miniWrap.classList.toggle('expanded', expanded);
+      mapBackdrop.classList.toggle('open', expanded);
+      const size = expanded
+        ? Math.floor(Math.min(window.innerWidth * 0.82, window.innerHeight * 0.72))
+        : 136;
+      miniCanvas.width = size;
+      miniCanvas.height = size;
+      miniLabel.textContent = expanded ? 'Click Map or Esc to Close' : 'Full Map • Tap to Expand';
+      drawMinimap();
+    }
+
+    miniWrap.addEventListener('click', e => {
+      e.stopPropagation();
+      setMapExpanded(!isMapExpanded);
+    });
+    mapBackdrop.addEventListener('click', () => setMapExpanded(false));
+
+    function drawMinimap() {
+      const sz = miniCanvas.width;
+      const cell = sz / Math.max(rows, cols);
+      mctx.fillStyle = '#68ad3c';
+      mctx.fillRect(0, 0, sz, sz);
+
+      mctx.fillStyle = '#5c4938';
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (grid[r][c] === 1) {
+            mctx.fillRect(c * cell + cell * 0.12, r * cell + cell * 0.12, cell * 0.76, cell * 0.76);
+          }
+        }
+      }
+
+      // Active cat lanes & positions
+      for (const cat of cats) {
+        const gPos = worldToGrid(cat.x, cat.z);
+        mctx.fillStyle = 'rgba(231, 76, 60, 0.35)';
+        mctx.beginPath();
+        mctx.arc(gPos.c * cell + cell / 2, gPos.r * cell + cell / 2, Math.max(3, cell * 0.44), 0, Math.PI * 2);
+        mctx.fill();
+        mctx.fillStyle = '#fb7185';
+        mctx.beginPath();
+        mctx.arc(gPos.c * cell + cell / 2, gPos.r * cell + cell / 2, Math.max(2.2, cell * 0.28), 0, Math.PI * 2);
+        mctx.fill();
+      }
+
+      // Cheese markers
+      for (const cp of cheesePieces) {
+        mctx.fillStyle = cp.collected ? '#2ecc71' : '#ffca28';
+        mctx.beginPath();
+        mctx.arc(cp.c * cell + cell / 2, cp.r * cell + cell / 2, Math.max(cp.collected ? 1.8 : 2.6, cell * (cp.collected ? 0.18 : 0.28)), 0, Math.PI * 2);
+        mctx.fill();
+      }
+
+      if (bigCheeseObj) {
+        mctx.fillStyle = '#f59e0b';
+        mctx.beginPath();
+        mctx.arc(bigCheeseObj.c * cell + cell / 2, bigCheeseObj.r * cell + cell / 2, Math.max(4, cell * 0.44), 0, Math.PI * 2);
+        mctx.fill();
+        mctx.strokeStyle = '#78350f'; mctx.lineWidth = 1.5; mctx.stroke();
+      }
+      if (homeObj) {
+        mctx.fillStyle = '#0ea5e9';
+        const hs = Math.max(6, cell * 0.72);
+        mctx.fillRect(homeObj.c * cell + (cell - hs) / 2, homeObj.r * cell + (cell - hs) / 2, hs, hs);
+        mctx.strokeStyle = '#e0f2fe'; mctx.lineWidth = 1.2;
+        mctx.strokeRect(homeObj.c * cell + (cell - hs) / 2, homeObj.r * cell + (cell - hs) / 2, hs, hs);
+      }
+
+      // Directional player arrow
+      const px = mousePos.c * cell + cell / 2;
+      const py = mousePos.r * cell + cell / 2;
+      const rad = Math.max(4.5, cell * 0.46);
+      const ang = Math.atan2(mouseDir.dr, mouseDir.dc);
+      mctx.save();
+      mctx.translate(px, py);
+      mctx.rotate(ang);
+      mctx.fillStyle = '#ef4444';
+      mctx.strokeStyle = '#ffffff';
+      mctx.lineWidth = 1.4;
+      mctx.beginPath();
+      mctx.moveTo(rad, 0);
+      mctx.lineTo(-rad * 0.78, -rad * 0.68);
+      mctx.lineTo(-rad * 0.35, 0);
+      mctx.lineTo(-rad * 0.78, rad * 0.68);
+      mctx.closePath();
+      mctx.fill();
+      mctx.stroke();
+      mctx.restore();
+    }
+
+    // ---------- CONTROLS ----------
+    function toggleCamera() {
+      camModeIndex = (camModeIndex + 1) % CAM_MODES.length;
+      writeSave();
+      applyAtmosphere();
+      updateHUD();
+    }
+
+    function openTitleModal() {
+      activeHoldDir = null;
+      refreshTitleStats();
+      titleModal.classList.add('open');
+    }
+
+    function startGame() {
+      unlockAudio();
+      gameStarted = true;
+      titleModal.classList.remove('open');
+      snapCameraToMode();
+    }
+
+    document.getElementById('btn-start').onclick = startGame;
+    document.getElementById('btn-menu').onclick = openTitleModal;
+    document.getElementById('btn-cam').onclick = () => { toggleCamera(); document.getElementById('btn-cam').blur(); };
+    document.getElementById('btn-reset').onclick = () => { buildLevel(level); document.getElementById('btn-reset').blur(); };
+    document.getElementById('btn-mute').onclick = () => {
+      muted = !muted;
+      writeSave();
+      updateHUD();
+      document.getElementById('btn-mute').blur();
+    };
+    lvlSelect.onchange = e => {
+      buildLevel(parseInt(e.target.value, 10));
+      lvlSelect.blur();
+    };
+    document.getElementById('btn-replay').onclick = () => buildLevel(level);
+    document.getElementById('btn-next').onclick = () => buildLevel(level < MAX_LEVEL ? level + 1 : 1);
+
+    const KEY_TO_ACTION = {
+      arrowup: 'up', w: 'up',
+      arrowdown: 'down', s: 'down',
+      arrowleft: 'left', a: 'left',
+      arrowright: 'right', d: 'right'
+    };
+
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      if (titleModal.classList.contains('open')) {
+        if (k === 'enter' || k === ' ') { e.preventDefault(); startGame(); }
+        return;
+      }
+      if (winModal.classList.contains('open')) {
+        if (k === 'enter' || k === ' ') { e.preventDefault(); buildLevel(level < MAX_LEVEL ? level + 1 : 1); }
+        else if (k === 'r') { buildLevel(level); }
+        return;
+      }
+      if (k === 'escape' && isMapExpanded) { setMapExpanded(false); return; }
+      if (k === 'm') { setMapExpanded(!isMapExpanded); return; }
+      if (k === 'c') { toggleCamera(); return; }
+      if (k === 'r') { buildLevel(level); return; }
+
+      const action = KEY_TO_ACTION[k];
+      if (action) {
+        e.preventDefault();
+        if (e.repeat) return; // Handled smoothly via activeHoldDir below
+        handleRelativeInput(action);
+        activeHoldDir = action;
+        nextHoldStepAt = performance.now() + STEP_REPEAT_MS * 1.45;
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      const action = KEY_TO_ACTION[e.key.toLowerCase()];
+      if (action && activeHoldDir === action) activeHoldDir = null;
+    });
+    window.addEventListener('blur', () => { activeHoldDir = null; });
+
+    document.querySelectorAll('#dpad button').forEach(btn => {
+      const dir = btn.dataset.dir;
+      const release = () => {
+        btn.classList.remove('pressed');
+        if (activeHoldDir === dir) activeHoldDir = null;
+      };
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        btn.classList.add('pressed');
+        handleRelativeInput(dir);
+        activeHoldDir = dir;
+        nextHoldStepAt = performance.now() + STEP_REPEAT_MS * 1.45;
+      });
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointerleave', release);
+      btn.addEventListener('pointercancel', release);
+    });
+
+    let sx = 0, sy = 0;
+    canvas.addEventListener('touchstart', e => {
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+    }, { passive: true });
+    canvas.addEventListener('touchend', e => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+      if (Math.abs(dx) > Math.abs(dy)) handleRelativeInput(dx > 0 ? 'right' : 'left');
+      else handleRelativeInput(dy > 0 ? 'down' : 'up');
+    }, { passive: true });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (isMapExpanded) setMapExpanded(true);
+    });
+
+    function lerpAngle(a, b, t) {
+      let diff = b - a;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      return a + diff * t;
+    }
+
+    // ---------- MAIN LOOP ----------
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const playing = gameStarted && !isMapExpanded && !titleModal.classList.contains('open') && !winModal.classList.contains('open');
+
+      if (playing) {
+        levelElapsed += dt;
+        const secInt = Math.floor(levelElapsed);
+        if (secInt !== lastTimerDisplayed) {
+          lastTimerDisplayed = secInt;
+          document.getElementById('hud-time').textContent = formatTime(levelElapsed);
+        }
+        if (activeHoldDir && now >= nextHoldStepAt) {
+          handleRelativeInput(activeHoldDir);
+          nextHoldStepAt = now + STEP_REPEAT_MS;
+        }
+      }
+
+      // Smooth mouse motion & hop
+      const target = worldPos(mousePos.r, mousePos.c, _vTarget);
+      const moveLerp = Math.min(1, dt * 15);
+      mouseMesh.position.x += (target.x - mouseMesh.position.x) * moveLerp;
+      mouseMesh.position.z += (target.z - mouseMesh.position.z) * moveLerp;
+      const targetYaw = Math.atan2(mouseDir.dc, mouseDir.dr);
+      smoothYaw = lerpAngle(smoothYaw, targetYaw, Math.min(1, dt * 11));
+      mouseMesh.rotation.y = smoothYaw;
+
+      if (hopAnim > 0) {
+        hopAnim = Math.max(0, hopAnim - dt * 6.2);
+        const h = Math.sin(hopAnim * Math.PI);
+        mouseMesh.position.y = h * 0.145;
+        mouseMesh.scale.set(
+          MOUSE_SCALE * (1 - h * 0.055),
+          MOUSE_SCALE * (1 + h * 0.095),
+          MOUSE_SCALE * (1 - h * 0.055)
+        );
+      } else {
+        mouseMesh.position.y = Math.sin(now * 0.004) * 0.012;
+        mouseMesh.scale.setScalar(MOUSE_SCALE);
+      }
+
+      if (invulnTimer > 0) {
+        invulnTimer = Math.max(0, invulnTimer - dt);
+        mouseMesh.visible = Math.floor(invulnTimer * 18) % 2 === 0;
+        if (invulnTimer === 0) mouseMesh.visible = true;
+      }
+
+      const tail = mouseMesh.getObjectByName('tail');
+      if (tail) tail.rotation.y = Math.sin(now * 0.009) * 0.18;
+
+      // Compass beacon
+      const beaconTarget = getCurrentTargetWorldPos();
+      if (beaconTarget) {
+        compassBeacon.visible = true;
+        compassBeacon.position.set(mouseMesh.position.x, 0, mouseMesh.position.z);
+        const desiredYaw = Math.atan2(beaconTarget.pos.x - mouseMesh.position.x, beaconTarget.pos.z - mouseMesh.position.z);
+        smoothBeaconYaw = lerpAngle(smoothBeaconYaw, desiredYaw, Math.min(1, dt * 9));
+        compassBeacon.rotation.y = smoothBeaconYaw;
+
+        const pulse = 0.55 + Math.sin(now * 0.006) * 0.25;
+        const ring = compassBeacon.getObjectByName('ring');
+        const arrow = compassBeacon.getObjectByName('arrow');
+        const glow = compassBeacon.getObjectByName('glow');
+        ring.material.color.setHex(beaconTarget.color);
+        ring.material.opacity = 0.34 + pulse * 0.26;
+        arrow.material.color.setHex(beaconTarget.color);
+        arrow.material.opacity = 0.72 + pulse * 0.28;
+        arrow.position.z = 0.64 + Math.sin(now * 0.006) * 0.045;
+        glow.color.setHex(beaconTarget.color);
+        glow.intensity = 0.4 + pulse * 0.35;
+      } else {
+        compassBeacon.visible = false;
+      }
+
+      // Collectibles & portal animations
+      for (let idx = 0; idx < cheesePieces.length; idx++) {
+        const cp = cheesePieces[idx];
+        if (!cp.collected) {
+          cp.mesh.rotation.y += dt * 1.45;
+          cp.mesh.position.y = Math.sin(now * 0.004 + idx) * 0.055;
+        }
+      }
+      for (const dcObj of decoys) {
+        if (!dcObj.triggered) {
+          dcObj.mesh.rotation.y += dt * 2.5;
+          dcObj.mesh.rotation.z = Math.sin(now * 0.015) * 0.14;
+          dcObj.mesh.position.y = Math.sin(now * 0.008) * 0.06;
+        }
+      }
+      if (bigCheeseObj) {
+        bigCheeseObj.mesh.rotation.y += dt * 1.8;
+        bigCheeseObj.mesh.position.y = 0.06 + Math.sin(now * 0.005) * 0.08;
+        const halo = bigCheeseObj.mesh.getObjectByName('halo');
+        if (halo) {
+          const s = 0.94 + Math.sin(now * 0.006) * 0.1;
+          halo.scale.set(s, s, 1);
+        }
+      }
+      if (homeObj) {
+        const disc = homeObj.mesh.getObjectByName('portalDisc');
+        if (disc) disc.material.opacity = 0.7 + Math.sin(now * 0.006) * 0.2;
+        const swirl = homeObj.mesh.getObjectByName('swirl');
+        if (swirl) swirl.rotation.z += dt * 2.4;
+      }
+
+      // Ambient floating motes
+      const attr = moteGeo.attributes.position;
+      for (let i = 0; i < MOTE_COUNT; i++) {
+        attr.array[i * 3 + 1] += Math.sin(now * 0.0012 + moteSeed[i]) * dt * 0.18;
+      }
+      attr.needsUpdate = true;
+
+      // Cat AI update
+      if (playing) {
+        let minimapDirty = false;
+        for (let i = cats.length - 1; i >= 0; i--) {
+          const c = cats[i];
+          if (c.state === 'warn') {
+            c.warnTimer -= dt;
+            const alert = c.mesh.getObjectByName('alert');
+            if (alert) {
+              const s = 0.5 + Math.abs(Math.sin(now * 0.02)) * 0.18;
+              alert.scale.set(s, s, 1);
+            }
+            c.stripe.material.opacity = 0.42 + Math.abs(Math.sin(now * 0.024)) * 0.42;
+            c.stripe.material.map.offset.x -= dt * 1.9;
+            if (c.warnTimer <= 0) {
+              c.state = 'charge';
+              if (alert) alert.visible = false;
+            }
+          } else if (c.state === 'charge') {
+            c.x += c.dc * c.speed * dt;
+            c.z += c.dr * c.speed * dt;
+            c.mesh.position.set(c.x, Math.abs(Math.sin(now * 0.022)) * 0.085, c.z);
+            c.stripe.material.map.offset.x -= dt * 3.0;
+            if (Math.random() < 0.34) spawnDust(c.x, c.z);
+            minimapDirty = true;
+
+            if (invulnTimer <= 0 && Math.hypot(c.x - mouseMesh.position.x, c.z - mouseMesh.position.z) < 0.58) {
+              respawnAtCheckpoint();
+              break;
+            }
+
+            const ahead = worldToGrid(c.x + c.dc * 0.48, c.z + c.dr * 0.48);
+            if (ahead.r < 0 || ahead.r >= rows || ahead.c < 0 || ahead.c >= cols || grid[ahead.r][ahead.c] === 1) {
+              c.state = 'bonk';
+              c.bonkTimer = 0.92;
+              fxGroup.remove(c.stripe);
+              const stars = c.mesh.getObjectByName('stars');
+              if (stars) stars.visible = true;
+              spawnBurst(c.x, 0.45, c.z, 0xffe042, 9);
+              sfx.bonk();
+              shakeTime = 0.24;
+            }
+          } else if (c.state === 'bonk') {
+            c.bonkTimer -= dt;
+            const stars = c.mesh.getObjectByName('stars');
+            if (stars) stars.rotation.y += dt * 7.5;
+            if (c.bonkTimer <= 0) {
+              fxGroup.remove(c.mesh);
+              cats.splice(i, 1);
+              minimapDirty = true;
+            }
+          }
+        }
+        if (minimapDirty) drawMinimap();
+      }
+
+      // Particles update
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        if (!p.isDust) {
+          p.vy -= 6.5 * dt;
+          p.mesh.rotation.x += dt * 6;
+          p.mesh.rotation.y += dt * 5;
+        } else {
+          p.mesh.scale.addScalar(dt * 1.4);
+        }
+        const ratio = Math.max(0, p.life / p.maxLife);
+        if (p.isDust) p.mesh.material.opacity = ratio * 0.55;
+        else p.mesh.scale.setScalar(Math.max(0.01, ratio));
+        if (p.life <= 0) {
+          fxGroup.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      // Ring pulses
+      for (let i = ringPulses.length - 1; i >= 0; i--) {
+        const rp = ringPulses[i];
+        rp.life -= dt;
+        const t = 1 - Math.max(0, rp.life / rp.maxLife);
+        const s = 1 + t * 2.1;
+        rp.mesh.scale.set(s, s, 1);
+        rp.mesh.material.opacity = (1 - t) * 0.85;
+        if (rp.life <= 0) {
+          fxGroup.remove(rp.mesh);
+          ringPulses.splice(i, 1);
+        }
+      }
+
+      // Screen shake
+      let sxOff = 0, syOff = 0;
+      if (shakeTime > 0) {
+        shakeTime = Math.max(0, shakeTime - dt);
+        sxOff = (Math.random() - 0.5) * 0.2;
+        syOff = (Math.random() - 0.5) * 0.2;
+      }
+
+      // Camera rig (reuses scratch vectors)
+      const mode = CAM_MODES[camModeIndex];
+      if (!gameStarted && titleModal.classList.contains('open')) {
+        // Gentle scenic orbit behind the title screen!
+        const ang = now * 0.00018;
+        const span = Math.max(rows, cols) * TILE;
+        camera.position.set(Math.sin(ang) * span * 0.72, span * 0.56, Math.cos(ang) * span * 0.72);
+        camera.lookAt(0, 0.2, 0);
+      } else if (mode === 'top') {
+        const topHeight = computeFitDistance(3.8);
+        _vDesired.set(sxOff, topHeight, 0.2 + syOff);
+        camera.position.lerp(_vDesired, Math.min(1, dt * 7));
+        camera.lookAt(0, 0, 0);
+      } else if (mode === 'tilted') {
+        const d = computeFitDistance(3.6);
+        _vDesired.set(sxOff, d * 0.68 + syOff, d * 0.62);
+        camera.position.lerp(_vDesired, Math.min(1, dt * 7));
+        camera.lookAt(0, 0, 0);
+      } else {
+        const fx = Math.sin(smoothYaw);
+        const fz = Math.cos(smoothYaw);
+        const probe = worldToGrid(mouseMesh.position.x - fx * 1.85, mouseMesh.position.z - fz * 1.85);
+        const blocked = probe.r < 0 || probe.r >= rows || probe.c < 0 || probe.c >= cols || grid[probe.r][probe.c] === 1;
+        const backDist = blocked ? 1.18 : 2.1;
+        const camY = blocked ? 1.58 : 1.42;
+        _vDesired.set(
+          mouseMesh.position.x - fx * backDist + sxOff,
+          camY + syOff,
+          mouseMesh.position.z - fz * backDist
+        );
+        camera.position.lerp(_vDesired, Math.min(1, dt * 8));
+        _vLook.set(mouseMesh.position.x + fx * 1.85, 0.22, mouseMesh.position.z + fz * 1.85);
+        camera.lookAt(_vLook);
+      }
+
+      dirLight.position.set(mouseMesh.position.x + 8, 18, mouseMesh.position.z + 10);
+      dirLight.target.position.set(mouseMesh.position.x, 0, mouseMesh.position.z);
+      renderer.render(scene, camera);
+    }
+
+    buildLevel(level);
+    requestAnimationFrame(animate);
+  })();
+  </script>
+</body>
+</html>
